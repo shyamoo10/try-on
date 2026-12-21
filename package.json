@@ -1,0 +1,37 @@
+{
+  "name": "@bzead/tryon-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live AR virtual try-on plugin (MediaPipe pose tracking, Canvas 2D overlay)",
+  "main": "dist/tryon-live.iife.js",
+  "module": "dist/tryon-live.esm.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/tryon-live.esm.js",
+      "default": "./dist/tryon-live.iife.js"
+    }
+  },
+  "files": [
+    "dist",
+    "public"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:types": "tsc --project tsconfig.build.json",
+    "build": "npm run typecheck && vite build && npm run build:types",
+    "demo": "npm run build && npm run dev",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.17"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "typescript": "^5.9.0",
+    "vite": "^8.4.0"
+  }
+}

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TryOn Live Demo</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, sans-serif;
+        background: #f5f1ea;
+        color: #111827;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 0 16px 0;
+        border-bottom: 1px solid #d1d5db;
+        margin-bottom: 24px;
+      }
+      .brand { font-weight: 700; font-size: 18px; letter-spacing: -0.5px; }
+      #viewer {
+        width: 640px;
+        height: 480px;
+        border-radius: 16px;
+        border: 1px solid #d1d5db;
+        background: #f8fafc;
+        position: relative;
+        overflow: hidden;
+      }
+      .controls {
+        margin-top: 24px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      button {
+        background: #6d28d9;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        padding: 8px 16px;
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        cursor: pointer;
+        min-height: 44px;
+      }
+      button:hover { opacity: 0.9; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      button.secondary { background: #374151; }
+      .status {
+        margin-top: 12px;
+        font-size: 14px;
+        color: #4b5563;
+      }
+      .privacy {
+        font-size: 12px;
+        color: #6b7280;
+        font-style: italic;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">TryOn Live Demo</div>
+      <div></div>
+    </header>
+    <div id="viewer"></div>
+    <div class="controls">
+      <button type="button" id="startBtn">Start Camera</button>
+      <button type="button" class="secondary" id="stopBtn" disabled>Stop</button>
+      <button type="button" class="secondary" id="debugBtn">Toggle Debug</button>
+    </div>
+    <div class="status" id="status">Ready. Click Start to begin.</div>
+    <div class="privacy">Your camera stays on this device. Nothing is uploaded.</div>
+    <script type="module">
+      import { TryOn } from '../dist/tryon-live.esm.js'
+
+      const container = document.getElementById('viewer')
+      const startBtn = document.getElementById('startBtn')
+      const stopBtn = document.getElementById('stopBtn')
+      const debugBtn = document.getElementById('debugBtn')
+      const status = document.getElementById('status')
+
+      if (!container) throw new Error('viewer missing')
+
+      let instance = null
+      let debug = true
+
+      startBtn.addEventListener('click', async () => {
+        try {
+          instance = TryOn.init(container, {
+            assetsBaseUrl: '/public/mediapipe',
+            mirror: true,
+            facingMode: 'user',
+            debug: true,
+            maxFps: 30,
+            showUI: false,
+          })
+
+          instance.on('ready', () => {
+            status.textContent = 'Camera started. Pose tracking active.'
+            startBtn.disabled = true
+            stopBtn.disabled = false
+          })
+          instance.on('trackingFound', () => {
+            status.textContent = 'Tracking: person detected.'
+          })
+          instance.on('trackingLost', () => {
+            status.textContent = 'Tracking: person not visible.'
+          })
+          instance.on('permissionDenied', (p) => {
+            status.textContent = 'Camera permission denied.'
+            console.error('permissionDenied', p)
+          })
+          instance.on('error', (p) => {
+            status.textContent = 'Error: ' + (p && p.message ? p.message : String(p))
+            console.error('error', p)
+          })
+          instance.on('fps', (p) => {
+            if (p && p.fps) {
+              const fps = p.fps
+              status.textContent = `Tracking active · ${fps} fps`
+            }
+          })
+
+          await instance.start()
+        } catch (err) {
+          status.textContent = 'Failed to start: ' + String(err)
+          console.error(err)
+        }
+      })
+
+      stopBtn.addEventListener('click', () => {
+        if (instance) {
+          instance.stop()
+          instance.destroy()
+          instance = null
+        }
+        startBtn.disabled = false
+        stopBtn.disabled = true
+        status.textContent = 'Stopped.'
+      })
+
+      debugBtn.addEventListener('click', () => {
+        debug = !debug
+        debugBtn.textContent = debug ? 'Hide Debug' : 'Show Debug'
+      })
+    </script>
+  </body>
+</html>
