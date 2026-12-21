@@ -256,6 +256,10 @@ export class PoseTracker {
     return this.fps
   }
 
+  setCategory(category: GarmentCategory | undefined): void {
+    this.category = category
+  }
+
   isEstimated(): boolean {
     return this.estimated
   }

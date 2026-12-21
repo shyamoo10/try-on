@@ -13,6 +13,13 @@ import { applyTheme, injectStyles } from './theme/applyTheme'
 import { startCamera, type CameraError } from './camera/camera'
 import { PoseTracker, type PoseLandmark } from './tracking/poseTracker'
 import { DebugOverlay } from './overlay/debugOverlay'
+import { GarmentRenderer } from './overlay/renderer'
+import { imageCache } from './overlay/imageCache'
+import {
+  computePlacement,
+  createPlacementEngine,
+  type Placement,
+} from './overlay/garmentPlacement'
 
 export const version = '0.1.0'
 
@@ -29,6 +36,13 @@ export function init(
 
   let video: HTMLVideoElement | null = null
   let isRunning = false
+
+  // Garment rendering
+  let renderer: GarmentRenderer | null = null
+  let placementEngine: ReturnType<typeof createPlacementEngine> | null = null
+  let currentProduct: Product | null = null
+  let currentImage: ImageBitmap | null = null
+  let currentPlacement: Placement | null = null
 
   // Last results for debug overlay drawing
   let lastSmoothed: PoseLandmark[] | null = null
@@ -91,6 +105,13 @@ export function init(
     })
   }
 
+  function renderGarment(): void {
+    if (!renderer || !placementEngine) return
+    const now = performance.now()
+    const placement = placementEngine.update(currentPlacement, now)
+    renderer.draw(placement, currentImage)
+  }
+
   async function start(): Promise<void> {
     if (isRunning) return
 
@@ -122,16 +143,37 @@ export function init(
     const mirror = options.mirror !== false
     const smoothing = options.smoothing ?? defaultSmoothing
 
+    const category: GarmentCategory = currentProduct?.category ?? 'top'
+    placementEngine = createPlacementEngine(smoothing)
+
+    renderer = new GarmentRenderer(container)
+    renderer.setMirror(options.mirror !== false)
+    renderer.setSize(video.videoWidth || 640, video.videoHeight || 480)
+    renderer.setDPR(window.devicePixelRatio ?? 1)
+
     poseTracker = new PoseTracker({
       assetsBaseUrl: options.assetsBaseUrl,
       smoothing,
       outputSegmentationMasks: options.occlusion ?? false,
       maxFps: options.maxFps ?? 30,
+      category,
       onLandmarks: (smoothed) => {
         lastSmoothed = smoothed
-        if (lastTracking !== 'found') {
-          lastTracking = 'found'
-          emit('trackingFound')
+
+        const placement = computePlacement(smoothed, category, currentProduct?.anchor ?? {}, {
+          width: video!.videoWidth,
+          height: video!.videoHeight,
+        })
+        currentPlacement = placement
+
+        if (placement) {
+          if (lastTracking !== 'found') {
+            lastTracking = 'found'
+            emit('trackingFound')
+          }
+        } else if (lastTracking !== 'lost') {
+          lastTracking = 'lost'
+          emit('trackingLost')
         }
       },
       onTrackingFound: () => {
@@ -148,6 +190,9 @@ export function init(
       },
       onError: (err) => {
         emit('error', { code: 'TRACKING_ERROR', message: err.message })
+      },
+      onStatus: (msg) => {
+        emit('error', { code: 'STATUS', message: msg })
       },
     })
 
@@ -176,6 +221,7 @@ export function init(
         frameCount = 0
         lastFpsTime = now
       }
+      renderGarment()
       requestAnimationFrame(fpsLoop)
     }
     requestAnimationFrame(fpsLoop)
@@ -217,8 +263,24 @@ export function init(
     emit('trackingLost')
   }
 
-  function selectProduct(_idOrProduct: string | Product): void {
-    emit('error', { code: 'NOT_IMPLEMENTED', message: 'selectProduct is implemented in stage 3.' })
+  function selectProduct(idOrProduct: string | Product): void {
+    const product =
+      typeof idOrProduct === 'string'
+        ? (options.products ?? []).find((p) => p.id === idOrProduct)
+        : idOrProduct
+    if (!product) return
+    currentProduct = product
+    poseTracker?.setCategory(product.category)
+    void imageCache
+      .load(product.imageUrl)
+      .then((img) => {
+        currentImage = img
+        renderGarment()
+      })
+      .catch((err) => {
+        emit('error', { code: 'IMAGE_LOAD_FAILED', message: err.message })
+      })
+    emit('productChanged', product)
   }
 
   function setColor(_hex: string): void {

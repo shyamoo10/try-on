@@ -32,26 +32,42 @@
         overflow: hidden;
       }
       .controls {
-        margin-top: 24px;
+        margin-top: 16px;
         display: flex;
-        gap: 12px;
+        gap: 10px;
         align-items: center;
+        flex-wrap: wrap;
+      }
+      .products {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .tuners {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        flex-wrap: wrap;
       }
       button {
         background: #6d28d9;
         color: #fff;
         border: none;
         border-radius: 6px;
-        padding: 8px 16px;
+        padding: 8px 14px;
         font: inherit;
         font-weight: 600;
-        font-size: 14px;
+        font-size: 13px;
         cursor: pointer;
-        min-height: 44px;
+        min-height: 36px;
       }
       button:hover { opacity: 0.9; }
       button:disabled { opacity: 0.5; cursor: not-allowed; }
       button.secondary { background: #374151; }
+      button.active { background: #f59e0b; }
+      input[type=range] { accent-color: #6d28d9; width: 140px; }
+      label { font-size: 13px; color: #374151; display: flex; align-items: center; gap: 6px; }
       .status {
         margin-top: 12px;
         font-size: 14px;
@@ -63,6 +79,7 @@
         font-style: italic;
         margin-top: 8px;
       }
+      .file-hint { font-size: 12px; color: #6b7280; margin-top: 6px; }
     </style>
   </head>
   <body>
@@ -76,6 +93,13 @@
       <button type="button" class="secondary" id="stopBtn" disabled>Stop</button>
       <button type="button" class="secondary" id="debugBtn">Toggle Debug</button>
     </div>
+    <div class="products" id="products"></div>
+    <div class="file-hint" id="fileHint">Load your own PNG: <input type="file" id="fileInput" accept="image/*"></div>
+    <div class="tuners">
+      <label>widthScale <input type="range" id="tunerWs" min="0.5" max="2.5" step="0.05" value="1.35"><span id="vWs">1.35</span></label>
+      <label>shoulderPad <input type="range" id="tunerSp" min="0" max="80" step="1" value="12"><span id="vSp">12</span></label>
+      <label>hemOffset <input type="range" id="tunerHo" min="-60" max="100" step="1" value="0"><span id="vHo">0</span></label>
+    </div>
     <div class="status" id="status">Ready. Click Start to begin.</div>
     <div class="privacy">Your camera stays on this device. Nothing is uploaded.</div>
     <script type="module">
@@ -86,16 +110,65 @@
       const stopBtn = document.getElementById('stopBtn')
       const debugBtn = document.getElementById('debugBtn')
       const status = document.getElementById('status')
+      const productsEl = document.getElementById('products')
+      const fileInput = document.getElementById('fileInput')
+      const tuners = {
+        ws: document.getElementById('tunerWs'),
+        sp: document.getElementById('tunerSp'),
+        ho: document.getElementById('tunerHo'),
+      }
+      const vWs = document.getElementById('vWs')
+      const vSp = document.getElementById('vSp')
+      const vHo = document.getElementById('vHo')
 
       if (!container) throw new Error('viewer missing')
 
+      const products = [
+        { id: 'top', name: 'Top', category: 'top', imageUrl: './garments/top.png' },
+        { id: 'tee', name: 'Tee', category: 'top', imageUrl: './garments/tee.png', anchor: { widthScale: 1.25, shoulderPad: 10 } },
+        { id: 'dress', name: 'Dress', category: 'dress', imageUrl: './garments/dress.png' },
+        { id: 'jeans', name: 'Jeans', category: 'bottom', imageUrl: './garments/jeans.png' },
+        { id: 'jacket', name: 'Jacket', category: 'outerwear', imageUrl: './garments/jacket.png' },
+      ]
+
       let instance = null
       let debug = true
+      let activeId = null
+
+      function setStatus(msg) { status.textContent = msg }
+
+      function renderProductButtons() {
+        productsEl.innerHTML = ''
+        products.forEach((p) => {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.textContent = p.name
+          btn.className = activeId === p.id ? 'active' : ''
+          btn.addEventListener('click', () => {
+            activeId = p.id
+            renderProductButtons()
+            instance.selectProduct(p)
+          })
+          productsEl.appendChild(btn)
+        })
+      }
+
+      function applyTuners() {
+        if (!activeId) return
+        const p = products.find((x) => x.id === activeId)
+        if (!p) return
+        p.anchor = p.anchor || {}
+        p.anchor.widthScale = parseFloat(tuners.ws.value)
+        p.anchor.shoulderPad = parseFloat(tuners.sp.value)
+        p.anchor.hemOffset = parseFloat(tuners.ho.value)
+        instance.selectProduct(p)
+      }
 
       startBtn.addEventListener('click', async () => {
         try {
           instance = TryOn.init(container, {
             assetsBaseUrl: '/mediapipe',
+            products,
             mirror: true,
             facingMode: 'user',
             debug: true,
@@ -104,34 +177,32 @@
           })
 
           instance.on('ready', () => {
-            status.textContent = 'Camera started. Pose tracking active.'
+            setStatus('Camera started. Pose tracking active.')
             startBtn.disabled = true
             stopBtn.disabled = false
+            renderProductButtons()
           })
-          instance.on('trackingFound', () => {
-            status.textContent = 'Tracking: person detected.'
-          })
-          instance.on('trackingLost', () => {
-            status.textContent = 'Tracking: person not visible.'
+          instance.on('trackingFound', () => setStatus('Tracking: person detected.'))
+          instance.on('trackingLost', () => setStatus('Tracking: person not visible.'))
+          instance.on('productChanged', (p) => {
+            setStatus(`Selected: ${p.name} (${p.category})`)
           })
           instance.on('permissionDenied', (p) => {
-            status.textContent = 'Camera permission denied.'
+            setStatus('Camera permission denied.')
             console.error('permissionDenied', p)
           })
           instance.on('error', (p) => {
-            status.textContent = 'Error: ' + (p && p.message ? p.message : String(p))
+            const m = p && p.message ? p.message : String(p)
+            setStatus('Error: ' + m)
             console.error('error', p)
           })
           instance.on('fps', (p) => {
-            if (p && p.fps) {
-              const fps = p.fps
-              status.textContent = `Tracking active · ${fps} fps`
-            }
+            if (p && p.fps) setStatus(`Tracking active · ${p.fps} fps`)
           })
 
           await instance.start()
         } catch (err) {
-          status.textContent = 'Failed to start: ' + String(err)
+          setStatus('Failed to start: ' + String(err))
           console.error(err)
         }
       })
@@ -144,13 +215,51 @@
         }
         startBtn.disabled = false
         stopBtn.disabled = true
-        status.textContent = 'Stopped.'
+        activeId = null
+        renderProductButtons()
+        setStatus('Stopped.')
       })
 
       debugBtn.addEventListener('click', () => {
         debug = !debug
         debugBtn.textContent = debug ? 'Hide Debug' : 'Show Debug'
       })
+
+      Object.values(tuners).forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const id = e.target.id
+          if (id === 'tunerWs') vWs.textContent = tuners.ws.value
+          if (id === 'tunerSp') vSp.textContent = tuners.sp.value
+          if (id === 'tunerHo') vHo.textContent = tuners.ho.value
+          applyTuners()
+        })
+      })
+
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0]
+        if (!file || !instance) return
+        setStatus('Loading image...')
+        try {
+          const arrayBuffer = await file.arrayBuffer()
+          const blob = new Blob([arrayBuffer], { type: file.type || 'image/png' })
+          const url = URL.createObjectURL(blob)
+          const product = {
+            id: 'custom',
+            name: file.name,
+            category: 'top',
+            imageUrl: url,
+          }
+          activeId = 'custom'
+          renderProductButtons()
+          instance.selectProduct(product)
+          setStatus(`Loaded: ${file.name}`)
+        } catch (err) {
+          setStatus('Failed to load image: ' + String(err))
+          console.error(err)
+        }
+      })
+
+      renderProductButtons()
     </script>
   </body>
 </html>
