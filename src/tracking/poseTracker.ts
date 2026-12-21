@@ -7,7 +7,7 @@ interface WasmFileset {
   wasmLoaderPath: string
   wasmBinaryPath: string
 }
-import type { SmoothingConfig } from '../types'
+import type { SmoothingConfig, GarmentCategory } from '../types'
 import { createLandmarkSmoother } from '../smoothing/oneEuro'
 
 export interface PoseLandmark {
@@ -22,11 +22,13 @@ export interface PoseTrackerOptions {
   smoothing: SmoothingConfig
   outputSegmentationMasks?: boolean
   maxFps?: number
+  category?: GarmentCategory
   onLandmarks: (landmarks: PoseLandmark[]) => void
   onTrackingFound: () => void
   onTrackingLost: () => void
   onReady: () => void
   onError: (err: Error) => void
+  onStatus?: (message: string) => void
 }
 
 export class PoseTracker {
@@ -42,8 +44,12 @@ export class PoseTracker {
   private fps = 0
   private frameCount = 0
   private lastFpsTime = 0
+  private category: GarmentCategory | undefined
+  private estimated = false
 
-  constructor(private opts: PoseTrackerOptions) {}
+  constructor(private opts: PoseTrackerOptions) {
+    this.category = opts.category
+  }
 
   private async checkAssets(baseUrl: string): Promise<void> {
     const assets = [
@@ -166,29 +172,71 @@ export class PoseTracker {
 
     const landmarks = result.landmarks[0]
     if (!landmarks || landmarks.length === 0) {
+      this.estimated = false
       this.handleLost()
+      this.opts.onStatus?.('Step back so your shoulders are in view')
       return
     }
 
     const smoothed = this.smoother.smooth(landmarks, timestamp)
 
-    const shouldersVisible =
-      (smoothed[11]?.visibility ?? 0) > 0.5 &&
-      (smoothed[12]?.visibility ?? 0) > 0.5
-    const hipsVisible =
-      (smoothed[23]?.visibility ?? 0) > 0.5 &&
-      (smoothed[24]?.visibility ?? 0) > 0.5
-    const poseVisible = shouldersVisible && hipsVisible
+    const l11 = smoothed[11]
+    const l12 = smoothed[12]
+    const l23 = smoothed[23]
+    const l24 = smoothed[24]
 
-    if (poseVisible) {
-      if (!this.trackingFound) {
-        this.trackingFound = true
-        this.lostStartTime = null
-        this.opts.onTrackingFound()
-      }
-      this.opts.onLandmarks(smoothed)
-    } else {
+    const shouldersVisible =
+      !!l11 &&
+      !!l12 &&
+      l11.visibility > 0.5 &&
+      l12.visibility > 0.5
+    const hipsVisible =
+      !!l23 &&
+      !!l24 &&
+      l23.visibility > 0.5 &&
+      l24.visibility > 0.5
+    const hipsRequired =
+      this.category === 'bottom' || this.category === 'dress'
+
+    if (!shouldersVisible) {
+      this.estimated = false
       this.handleLost()
+      this.opts.onStatus?.('Step back so your shoulders are in view')
+      this.opts.onLandmarks(smoothed)
+      return
+    }
+
+    if (hipsRequired && !hipsVisible) {
+      this.estimated = false
+      this.handleLost()
+      this.opts.onStatus?.('Step back to show your hips')
+      this.opts.onLandmarks(smoothed)
+      return
+    }
+
+    // Hips are optional for this category. Estimate the hip line from the
+    // shoulders (~1.4 x shoulder width below the shoulder line) when they are
+    // not visible, and mark the placement as estimated.
+    let estimated = false
+    if (!hipsVisible) {
+      const shoulderMidY = (l11!.y + l12!.y) / 2
+      const shoulderWidth = Math.abs(l12!.x - l11!.x)
+      const hipY = shoulderMidY + 1.4 * shoulderWidth
+      estimated = true
+      smoothed[23] = { x: l11!.x, y: hipY, z: 0, visibility: 0.6 }
+      smoothed[24] = { x: l12!.x, y: hipY, z: 0, visibility: 0.6 }
+    }
+    this.estimated = estimated
+    this.opts.onStatus?.('')
+
+    // Always feed landmarks to consumers so the debug skeleton can be drawn
+    // even when tracking is not yet "found".
+    this.opts.onLandmarks(smoothed)
+
+    if (!this.trackingFound) {
+      this.trackingFound = true
+      this.lostStartTime = null
+      this.opts.onTrackingFound()
     }
   }
 
@@ -208,6 +256,10 @@ export class PoseTracker {
     return this.fps
   }
 
+  isEstimated(): boolean {
+    return this.estimated
+  }
+
   stop(): void {
     if (this.animationId) {
       cancelAnimationFrame(this.animationId)
@@ -219,6 +271,7 @@ export class PoseTracker {
     this.smoother = null
     this.trackingFound = false
     this.lostStartTime = null
+    this.estimated = false
     this.fps = 0
     this.frameCount = 0
   }

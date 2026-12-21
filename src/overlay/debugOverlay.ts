@@ -97,13 +97,13 @@ export class DebugOverlay {
       for (const [a, b] of KEY_CONNECTIONS) {
         const la = smoothedLandmarks[a]
         const lb = smoothedLandmarks[b]
-        if (la && lb && la.visibility > 0.5 && lb.visibility > 0.5) {
+        if (la && lb && la.visibility > 0.3 && lb.visibility > 0.3) {
           drawLine(px(la.x), py(la.y), px(lb.x), py(lb.y), '#00ff00')
         }
       }
       for (const idx of KEY_LANDMARKS) {
         const lm = smoothedLandmarks[idx]
-        if (lm && lm.visibility > 0.5) {
+        if (lm && lm.visibility > 0.3) {
           drawPoint(px(lm.x), py(lm.y), '#00ff00', 5)
         }
       }
@@ -113,7 +113,7 @@ export class DebugOverlay {
     if (rawLandmarks && rawLandmarks.length > 0) {
       for (const idx of KEY_LANDMARKS) {
         const lm = rawLandmarks[idx]
-        if (lm && lm.visibility > 0.5) {
+        if (lm && lm.visibility > 0.3) {
           drawPoint(px(lm.x), py(lm.y), '#ff0000', 3)
         }
       }
