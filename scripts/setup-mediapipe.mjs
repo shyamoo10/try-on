@@ -16,8 +16,8 @@ const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
 
 const WASM_FILES = [
-  'vision_wasm_module_internal.js',
-  'vision_wasm_module_internal.wasm',
+  'vision_wasm_internal.js',
+  'vision_wasm_internal.wasm',
 ]
 
 async function download(url, dest) {

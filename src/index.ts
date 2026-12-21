@@ -76,7 +76,7 @@ export function init(
     video = createVideo()
 
     try {
-      const { stop } = startCamera(video, {
+      const { stop } = await startCamera(video, {
         facingMode: options.facingMode,
         width: 640,
         height: 480,
@@ -97,8 +97,15 @@ export function init(
     }
 
     await new Promise<void>((resolve, reject) => {
-      video!.onloadedmetadata = () => resolve()
-      video!.onerror = () => reject(new Error('Failed to load video'))
+      const timeout = setTimeout(() => reject(new Error('Camera timed out after 10 s.')), 10_000)
+      video!.onloadedmetadata = () => {
+        clearTimeout(timeout)
+        resolve()
+      }
+      video!.onerror = () => {
+        clearTimeout(timeout)
+        reject(new Error('Failed to load video'))
+      }
     })
 
     const mirror = options.mirror !== false

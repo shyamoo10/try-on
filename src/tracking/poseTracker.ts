@@ -47,8 +47,8 @@ export class PoseTracker {
 
   private async checkAssets(baseUrl: string): Promise<void> {
     const assets = [
-      `${baseUrl}/vision_wasm_module_internal.js`,
-      `${baseUrl}/vision_wasm_module_internal.wasm`,
+      `${baseUrl}/vision_wasm_internal.js`,
+      `${baseUrl}/vision_wasm_internal.wasm`,
       `${baseUrl}/pose_landmarker_lite.task`,
     ]
 
@@ -75,8 +75,8 @@ export class PoseTracker {
     await this.checkAssets(this.opts.assetsBaseUrl)
 
     const wasmFileset: WasmFileset = {
-      wasmLoaderPath: `${this.opts.assetsBaseUrl}/vision_wasm_module_internal.js`,
-      wasmBinaryPath: `${this.opts.assetsBaseUrl}/vision_wasm_module_internal.wasm`,
+      wasmLoaderPath: `${this.opts.assetsBaseUrl}/vision_wasm_internal.js`,
+      wasmBinaryPath: `${this.opts.assetsBaseUrl}/vision_wasm_internal.wasm`,
     }
 
     try {
