@@ -45,8 +45,34 @@ export class PoseTracker {
 
   constructor(private opts: PoseTrackerOptions) {}
 
+  private async checkAssets(baseUrl: string): Promise<void> {
+    const assets = [
+      `${baseUrl}/vision_wasm_module_internal.js`,
+      `${baseUrl}/vision_wasm_module_internal.wasm`,
+      `${baseUrl}/pose_landmarker_lite.task`,
+    ]
+
+    for (const url of assets) {
+      try {
+        const res = await fetch(url, { method: 'HEAD' })
+        if (!res.ok) {
+          throw new Error(`Asset not found (${res.status}): ${url}`)
+        }
+      } catch (err) {
+        const e = err instanceof Error ? err : new Error(String(err))
+        throw new Error(
+          `Missing MediaPipe asset: ${url}\n` +
+            `Run "npm run postinstall" or copy the wasm files and download pose_landmarker_lite.task into ${baseUrl}/.\n` +
+            `Original error: ${e.message}`
+        )
+      }
+    }
+  }
+
   async init(video: HTMLVideoElement): Promise<void> {
     this.video = video
+
+    await this.checkAssets(this.opts.assetsBaseUrl)
 
     const wasmFileset: WasmFileset = {
       wasmLoaderPath: `${this.opts.assetsBaseUrl}/vision_wasm_module_internal.js`,
