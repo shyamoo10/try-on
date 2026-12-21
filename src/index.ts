@@ -70,6 +70,27 @@ export function init(
     return el
   }
 
+  function waitForVideoReady(v: HTMLVideoElement, timeoutMs = 10000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (v.readyState >= HTMLMediaElement.HAVE_METADATA && v.videoWidth > 0) {
+        resolve()
+        return
+      }
+      const t = setTimeout(() => { cleanup(); reject(new Error('Camera timed out')) }, timeoutMs)
+      const ok = () => { cleanup(); resolve() }
+      const bad = () => { cleanup(); reject(new Error('Failed to load video')) }
+      const cleanup = () => {
+        clearTimeout(t)
+        v.removeEventListener('loadedmetadata', ok)
+        v.removeEventListener('loadeddata', ok)
+        v.removeEventListener('error', bad)
+      }
+      v.addEventListener('loadedmetadata', ok)
+      v.addEventListener('loadeddata', ok)
+      v.addEventListener('error', bad)
+    })
+  }
+
   async function start(): Promise<void> {
     if (isRunning) return
 
@@ -96,17 +117,7 @@ export function init(
       return
     }
 
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Camera timed out after 10 s.')), 10_000)
-      video!.onloadedmetadata = () => {
-        clearTimeout(timeout)
-        resolve()
-      }
-      video!.onerror = () => {
-        clearTimeout(timeout)
-        reject(new Error('Failed to load video'))
-      }
-    })
+    await waitForVideoReady(video!)
 
     const mirror = options.mirror !== false
     const smoothing = options.smoothing ?? defaultSmoothing
