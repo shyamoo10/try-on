@@ -8,6 +8,24 @@ export interface AnchorConfig {
   widthScale?: number    // multiplier for shoulder/hip width (default 1.35)
 }
 
+// Per-product anchor definition, all values are fractions of the source image:
+// shoulderY / hemY are fractions of image height, shoulderSpan is a fraction of
+// image width. Used to scale & position the garment image relative to the
+// detected shoulder line instead of the legacy shoulder-width heuristic.
+export interface GarmentAnchors {
+  shoulderY: number    // fraction of image height where the shoulder line sits (default 0.12)
+  shoulderSpan: number // fraction of image width spanning the shoulders (default 0.9)
+  hemY: number         // fraction of image height where the hem sits (default 1.0)
+}
+
+export const defaultAnchors: GarmentAnchors = {
+  shoulderY: 0.12,
+  shoulderSpan: 0.9,
+  hemY: 1.0,
+}
+
+export const DEFAULT_FIT_FACTOR = 1.08
+
 export interface GarmentColor {
   name: string
   hex: string
@@ -23,6 +41,7 @@ export interface Product {
   colors?: GarmentColor[]
   sizes?: string[]
   anchor?: AnchorConfig
+  anchors?: GarmentAnchors
 }
 
 export interface ThemeColors {
@@ -102,6 +121,7 @@ export interface TryOnInstance {
   selectProduct: (idOrProduct: string | Product) => void
   setColor: (hex: string) => void
   setSize: (size: string) => void
+  setFitFactor: (fitFactor: number) => void
   screenshot: () => Promise<Blob>
   setTheme: (theme: Partial<TryOnTheme>, mode?: FitMode) => void
   destroy: () => void

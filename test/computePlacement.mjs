@@ -51,7 +51,9 @@ function assert(cond, msg) {
   assert(Math.abs(p.width - 135) < 1, `width expected 135 got ${p.width}`)
   assert(Math.abs(p.rotation) < 0.01, `rotation expected ~0 got ${p.rotation}`)
   assert(Math.abs(p.x - 82.5) < 1, `x expected 82.5 got ${p.x}`)
-  assert(Math.abs(p.y - 88) < 1, `y expected 88 got ${p.y}`)
+  // Legacy fallback centers the image on the shoulder midpoint:
+  // y = pivotY - height/2 = 100 - 152/2 = 24.
+  assert(Math.abs(p.y - 24) < 1, `y expected 24 got ${p.y}`)
   assert(p.estimated === true, `top without hips should be estimated`)
   console.log('Test 1 (upright shoulders, 11 at larger x) PASS')
 }

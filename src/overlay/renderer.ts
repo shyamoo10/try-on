@@ -52,33 +52,48 @@ export class GarmentRenderer {
     if (!ctx || !placement || !image || placement.opacity <= 0) return
 
     const W = placement.width
-    const H = placement.height // max torso height available
-    const cy = placement.y + H / 2
+    const H = placement.height
+    // Pivot around the shoulder midpoint; mirror flips the horizontal screen
+    // position and negates rotation (the garment image itself is never flipped,
+    // so it is never visually reversed).
+    const pivotX = this.mirror ? this.width - placement.pivotX : placement.pivotX
+    const pivotY = placement.pivotY
+    const rotation = this.mirror ? -placement.rotation : placement.rotation
 
-    let dx = placement.x
-    let rot = placement.rotation
-    if (this.mirror) {
-      // Mirror the garment horizontally to match the mirrored video (no CSS
-      // transform on the canvas, so the image is never visually reversed).
-      dx = this.width - placement.x - W
-      rot = -placement.rotation
-    }
-
-    // Fit by width, keep aspect ratio, clamp height to torso height.
-    const aspect = image.height / image.width
-    let dispW = W
-    let dispH = W * aspect
-    if (dispH > H) {
-      dispH = H
-      dispW = H / aspect
+    // Clip: if the hem sits below the clip line (hip line + hemOffset), cut the
+    // source image bottom instead of squashing, then soft-fade the last 6 px.
+    let sy = 0
+    let sh = H
+    let fade = false
+    if (placement.clipY != null) {
+      const screenTop = pivotY - placement.shoulderOy
+      let effH = placement.clipY - screenTop
+      if (effH < 0) effH = 0
+      if (effH < H) {
+        sh = effH
+        fade = true
+      }
     }
 
     ctx.save()
     ctx.globalAlpha = placement.opacity
-    ctx.translate(dx + dispW / 2, cy)
-    ctx.rotate(rot)
-    ctx.drawImage(image, -dispW / 2, -dispH / 2, dispW, dispH)
+    ctx.translate(pivotX, pivotY)
+    ctx.rotate(rotation)
+    // 9-arg drawImage: source [0,0,W,sh] -> dest, keeping aspect, clipping bottom.
+    ctx.drawImage(image, 0, sy, W, sh, -placement.shoulderOx, -placement.shoulderOy, W, sh)
     ctx.restore()
+
+    if (fade && placement.clipY != null) {
+      const fadeTop = placement.clipY - 6
+      const grad = ctx.createLinearGradient(0, fadeTop, 0, placement.clipY)
+      grad.addColorStop(0, 'rgba(0, 0, 0, 1)')
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+      ctx.save()
+      ctx.globalAlpha = placement.opacity
+      ctx.fillStyle = grad
+      ctx.fillRect(pivotX - W / 2, fadeTop, W, 6)
+      ctx.restore()
+    }
   }
 
   destroy(): void {

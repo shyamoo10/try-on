@@ -8,7 +8,7 @@ import type {
   GarmentCategory,
   FpsPayload,
 } from './types'
-import { defaultTheme, mergeTheme, darkTheme, defaultSmoothing } from './types'
+import { defaultTheme, mergeTheme, darkTheme, defaultSmoothing, DEFAULT_FIT_FACTOR } from './types'
 import { applyTheme, injectStyles } from './theme/applyTheme'
 import { startCamera, type CameraError } from './camera/camera'
 import { PoseTracker, type PoseLandmark } from './tracking/poseTracker'
@@ -43,6 +43,7 @@ export function init(
   let currentProduct: Product | null = null
   let currentImage: ImageBitmap | null = null
   let currentPlacement: Placement | null = null
+  let currentFitFactor = DEFAULT_FIT_FACTOR
 
   // Last results for debug overlay drawing
   let lastSmoothed: PoseLandmark[] | null = null
@@ -171,10 +172,18 @@ export function init(
       onLandmarks: (smoothed) => {
         lastSmoothed = smoothed
 
-        const placement = computePlacement(smoothed, category, currentProduct?.anchor ?? {}, {
-          width: video!.videoWidth,
-          height: video!.videoHeight,
-        })
+        const placement = computePlacement(
+          smoothed,
+          category,
+          currentProduct?.anchor ?? {},
+          {
+            width: video!.videoWidth,
+            height: video!.videoHeight,
+          },
+          currentImage ? { width: currentImage.width, height: currentImage.height } : undefined,
+          currentProduct?.anchors,
+          currentFitFactor
+        )
         currentPlacement = placement
 
         if (placement) {
@@ -291,6 +300,22 @@ export function init(
       .load(product.imageUrl)
       .then((img) => {
         currentImage = img
+        // Recompute the placement now that the image dimensions are known so
+        // anchor-based scaling can use the image size.
+        if (lastSmoothed) {
+          currentPlacement = computePlacement(
+            lastSmoothed,
+            product.category,
+            currentProduct?.anchor ?? {},
+            {
+              width: video!.videoWidth,
+              height: video!.videoHeight,
+            },
+            { width: img.width, height: img.height },
+            currentProduct?.anchors,
+            currentFitFactor
+          )
+        }
         renderGarment()
       })
       .catch((err) => {
@@ -305,6 +330,25 @@ export function init(
 
   function setSize(_size: string): void {
     emit('error', { code: 'NOT_IMPLEMENTED', message: 'setSize is implemented in stage 4.' })
+  }
+
+  function setFitFactor(fitFactor: number): void {
+    currentFitFactor = fitFactor
+    if (lastSmoothed && currentProduct) {
+      currentPlacement = computePlacement(
+        lastSmoothed,
+        currentProduct.category,
+        currentProduct?.anchor ?? {},
+        {
+          width: video!.videoWidth,
+          height: video!.videoHeight,
+        },
+        currentImage ? { width: currentImage.width, height: currentImage.height } : undefined,
+        currentProduct.anchors,
+        currentFitFactor
+      )
+      renderGarment()
+    }
   }
 
   async function screenshot(): Promise<Blob> {
@@ -343,6 +387,7 @@ export function init(
     selectProduct,
     setColor,
     setSize,
+    setFitFactor,
     screenshot,
     setTheme,
     destroy,

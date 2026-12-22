@@ -99,6 +99,11 @@
       <label>widthScale <input type="range" id="tunerWs" min="0.5" max="2.5" step="0.05" value="1.35"><span id="vWs">1.35</span></label>
       <label>shoulderPad <input type="range" id="tunerSp" min="0" max="80" step="1" value="12"><span id="vSp">12</span></label>
       <label>hemOffset <input type="range" id="tunerHo" min="-60" max="100" step="1" value="0"><span id="vHo">0</span></label>
+      <label>shoulderY <input type="range" id="tunerSy" min="0" max="0.5" step="0.01" value="0.12"><span id="vSy">0.12</span></label>
+      <label>shoulderSpan <input type="range" id="tunerSs" min="0.4" max="1.4" step="0.01" value="0.9"><span id="vSs">0.9</span></label>
+      <label>hemY <input type="range" id="tunerHy" min="0.5" max="1.3" step="0.01" value="1.0"><span id="vHy">1.0</span></label>
+      <label>fit <input type="range" id="tunerFf" min="0.8" max="1.4" step="0.01" value="1.08"><span id="vFf">1.08</span></label>
+      <button type="button" id="copyAnchors">Copy anchors</button>
     </div>
     <div class="status" id="status">Ready. Click Start to begin.</div>
     <div class="privacy">Your camera stays on this device. Nothing is uploaded.</div>
@@ -116,19 +121,28 @@
         ws: document.getElementById('tunerWs'),
         sp: document.getElementById('tunerSp'),
         ho: document.getElementById('tunerHo'),
+        sy: document.getElementById('tunerSy'),
+        ss: document.getElementById('tunerSs'),
+        hy: document.getElementById('tunerHy'),
+        ff: document.getElementById('tunerFf'),
       }
       const vWs = document.getElementById('vWs')
       const vSp = document.getElementById('vSp')
       const vHo = document.getElementById('vHo')
+      const vSy = document.getElementById('vSy')
+      const vSs = document.getElementById('vSs')
+      const vHy = document.getElementById('vHy')
+      const vFf = document.getElementById('vFf')
+      const copyAnchors = document.getElementById('copyAnchors')
 
       if (!container) throw new Error('viewer missing')
 
       const products = [
-        { id: 'top', name: 'Top', category: 'top', imageUrl: './garments/top.png' },
-        { id: 'tee', name: 'Tee', category: 'top', imageUrl: './garments/tee.png', anchor: { widthScale: 1.25, shoulderPad: 10 } },
-        { id: 'dress', name: 'Dress', category: 'dress', imageUrl: './garments/dress.png' },
-        { id: 'jeans', name: 'Jeans', category: 'bottom', imageUrl: './garments/jeans.png' },
-        { id: 'jacket', name: 'Jacket', category: 'outerwear', imageUrl: './garments/jacket.png' },
+        { id: 'top', name: 'Top', category: 'top', imageUrl: './garments/top.png', anchors: { shoulderY: 0.10, shoulderSpan: 0.85, hemY: 0.85 } },
+        { id: 'tee', name: 'Tee', category: 'top', imageUrl: './garments/tee.png', anchors: { shoulderY: 0.12, shoulderSpan: 0.90, hemY: 0.95 } },
+        { id: 'dress', name: 'Dress', category: 'dress', imageUrl: './garments/dress.png', anchors: { shoulderY: 0.10, shoulderSpan: 0.80, hemY: 1.00 } },
+        { id: 'jeans', name: 'Jeans', category: 'bottom', imageUrl: './garments/jeans.png', anchors: { shoulderY: 0.20, shoulderSpan: 0.60, hemY: 1.00 } },
+        { id: 'jacket', name: 'Jacket', category: 'outerwear', imageUrl: './garments/jacket.png', anchors: { shoulderY: 0.10, shoulderSpan: 1.00, hemY: 0.90 } },
       ]
 
       let instance = null
@@ -147,6 +161,15 @@
           btn.addEventListener('click', () => {
             activeId = p.id
             renderProductButtons()
+            // Sync sliders to the product's anchors.
+            tuners.sy.value = (p.anchors?.shoulderY ?? 0.12).toString()
+            tuners.ss.value = (p.anchors?.shoulderSpan ?? 0.9).toString()
+            tuners.hy.value = (p.anchors?.hemY ?? 1.0).toString()
+            tuners.ff.value = (1.08).toString()
+            vSy.textContent = tuners.sy.value
+            vSs.textContent = tuners.ss.value
+            vHy.textContent = tuners.hy.value
+            vFf.textContent = tuners.ff.value
             instance.selectProduct(p)
           })
           productsEl.appendChild(btn)
@@ -161,8 +184,31 @@
         p.anchor.widthScale = parseFloat(tuners.ws.value)
         p.anchor.shoulderPad = parseFloat(tuners.sp.value)
         p.anchor.hemOffset = parseFloat(tuners.ho.value)
+        p.anchors = p.anchors || { shoulderY: 0.12, shoulderSpan: 0.9, hemY: 1.0 }
+        p.anchors.shoulderY = parseFloat(tuners.sy.value)
+        p.anchors.shoulderSpan = parseFloat(tuners.ss.value)
+        p.anchors.hemY = parseFloat(tuners.hy.value)
+        instance.setFitFactor(parseFloat(tuners.ff.value))
         instance.selectProduct(p)
+        vSy.textContent = tuners.sy.value
+        vSs.textContent = tuners.ss.value
+        vHy.textContent = tuners.hy.value
+        vFf.textContent = tuners.ff.value
       }
+
+      copyAnchors.addEventListener('click', () => {
+        if (!activeId || !instance) return
+        const p = products.find((x) => x.id === activeId)
+        if (!p) return
+        const a = {
+          shoulderY: p.anchors?.shoulderY ?? 0.12,
+          shoulderSpan: p.anchors?.shoulderSpan ?? 0.9,
+          hemY: p.anchors?.hemY ?? 1.0,
+        }
+        navigator.clipboard.writeText(JSON.stringify(a, null, 2))
+        copyAnchors.textContent = 'Copied!'
+        setTimeout(() => { copyAnchors.textContent = 'Copy anchors' }, 1200)
+      })
 
       startBtn.addEventListener('click', async () => {
         try {

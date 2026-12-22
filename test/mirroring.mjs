@@ -108,16 +108,35 @@ for (const mirror of [true, false]) {
   assert(Math.abs(arcCall[1] - expectedX) < 1e-6,
     `mirror=${mirror}: skeleton x should be ${expectedX}, got ${arcCall[1]}`)
 
-  // 3) Garment flips identically: translate dx mirrors placement x.
+  // 3) Garment flips identically: translate moves to the (mirrored) pivot.
   garment.draw(
-    { x: 100, y: 100, width: 50, height: 100, rotation: 0, opacity: 1, estimated: false },
+    {
+      x: 100,
+      y: 100,
+      width: 50,
+      height: 100,
+      rotation: 0,
+      opacity: 1,
+      estimated: false,
+      pivotX: 150,
+      pivotY: 100,
+      shoulderOx: 25,
+      shoulderOy: 50,
+      clipY: null,
+    },
     { width: 50, height: 50 }
   )
   const translateCall = calls.find((c) => c[0] === 'translate')
   assert(translateCall !== undefined, `mirror=${mirror}: garment draw should call translate`)
-  const expectedDx = mirror ? W - 100 - 50 : 100
-  assert(Math.abs(translateCall[1] - (expectedDx + 25)) < 1e-6,
-    `mirror=${mirror}: garment translate x should be ${expectedDx + 25}, got ${translateCall[1]}`)
+  const expectedPx = mirror ? W - 150 : 150
+  assert(
+    Math.abs(translateCall[1] - expectedPx) < 1e-6,
+    `mirror=${mirror}: garment translate x should be ${expectedPx}, got ${translateCall[1]}`
+  )
+  assert(
+    Math.abs(translateCall[2] - 100) < 1e-6,
+    `mirror=${mirror}: garment translate y should be 100, got ${translateCall[2]}`
+  )
 
   console.log(`mirror=${mirror}: PASS`)
 }

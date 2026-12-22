@@ -1,5 +1,6 @@
 import type { PoseLandmark } from '../tracking/poseTracker'
-import type { GarmentCategory, AnchorConfig, SmoothingConfig } from '../types'
+import type { GarmentCategory, AnchorConfig, GarmentAnchors, SmoothingConfig } from '../types'
+import { defaultAnchors, DEFAULT_FIT_FACTOR } from '../types'
 import { OneEuroFilter } from '../smoothing/oneEuro'
 
 export interface Placement {
@@ -10,6 +11,14 @@ export interface Placement {
   rotation: number
   opacity: number
   estimated: boolean
+  // Anchor-based fields. pivot is the shoulder midpoint (rotation pivot).
+  pivotX: number
+  pivotY: number
+  // Scaled offset from the image's top-left corner to the shoulder point.
+  shoulderOx: number
+  shoulderOy: number
+  // Screen y of the clip line (hip line + hemOffset), or null when no clipping.
+  clipY: number | null
 }
 
 const VISIBLE = 0.5
@@ -19,11 +28,22 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
 }
 
+function resolveAnchors(anchors: GarmentAnchors | undefined): Required<GarmentAnchors> {
+  return {
+    shoulderY: anchors?.shoulderY ?? defaultAnchors.shoulderY,
+    shoulderSpan: anchors?.shoulderSpan ?? defaultAnchors.shoulderSpan,
+    hemY: anchors?.hemY ?? defaultAnchors.hemY,
+  }
+}
+
 export function computePlacement(
   landmarks: PoseLandmark[],
   category: GarmentCategory,
   anchor: AnchorConfig,
-  videoSize: { width: number; height: number }
+  videoSize: { width: number; height: number },
+  imageSize?: { width: number; height: number },
+  anchors?: GarmentAnchors,
+  fitFactor: number = DEFAULT_FIT_FACTOR,
 ): Placement | null {
   const l11 = landmarks[11]
   const l12 = landmarks[12]
@@ -43,13 +63,11 @@ export function computePlacement(
   const sy1 = sy(l11.y)
   const sx2 = sx(l12.x)
   const sy2 = sy(l12.y)
-  const shoulderMidX = (sx1 + sx2) / 2
-  const shoulderMidY = (sy1 + sy2) / 2
+  const pivotX = (sx1 + sx2) / 2
+  const pivotY = (sy1 + sy2) / 2
   const shoulderW = Math.hypot(sx2 - sx1, sy2 - sy1)
   // Rotation from the shoulder with the smaller image x to the one with the
-  // larger image x, so an upright person yields rotation ~ 0. For a person
-  // facing the camera, landmark 11 (left shoulder) sits at a larger image x
-  // than 12; ordering by x avoids an ~180° (upside-down) rotation.
+  // larger image x, so an upright person yields rotation ~ 0.
   let rotation: number
   if (sx1 <= sx2) {
     rotation = Math.atan2(sy2 - sy1, sx2 - sx1)
@@ -71,68 +89,122 @@ export function computePlacement(
 
   const requireHips = category === 'bottom' || category === 'dress'
 
-  let topY = shoulderMidY - shoulderPad
-  let bottomY = topY
-  let garmentW = shoulderW * widthScale
+  const a = resolveAnchors(anchors)
+  let x: number
+  let y: number
+  let width: number
+  let height: number
+  let shoulderOy: number
+  let shoulderOx: number
   let estimated = false
   let opacity = shouldersOk ? 1 : 0
+  let clipY: number | null = null
 
-  if (category === 'bottom') {
-    if (!hipsVis) return null
-    garmentW = Math.hypot(sx(l24!.x) - sx(l23!.x), sy(l24!.y) - sy(l23!.y)) * widthScale
-    const ankVis = l27 && l28 && l27.visibility >= VISIBLE && l28.visibility >= VISIBLE
-    const kneeVis = l25 && l26 && l25.visibility >= VISIBLE && l26.visibility >= VISIBLE
-    if (ankVis) {
-      bottomY = (sy(l27.y) + sy(l28.y)) / 2
-    } else if (kneeVis) {
-      bottomY = (sy(l25.y) + sy(l26.y)) / 2
-    } else {
-      bottomY = (hipMidY ?? shoulderMidY) + shoulderW * 1.6
+  if (imageSize) {
+    // Anchor-based sizing: scale so shoulderSpan * imageWidth == shoulderW *
+    // FIT_FACTOR, keeping aspect ratio. Pivot around the shoulder midpoint.
+    const scale = (shoulderW * fitFactor) / (a.shoulderSpan * imageSize.width)
+    width = imageSize.width * scale
+    height = imageSize.height * scale
+    shoulderOx = width / 2
+    shoulderOy = a.shoulderY * imageSize.height * scale
+    x = pivotX - shoulderOx
+    y = pivotY - shoulderOy
+    estimated = false
+
+    // Clip line: hip line + hemOffset. Clip the image hem (hemY fraction) at
+    // that line instead of squashing.
+    if (hipsVis && hipMidY != null) {
+      const hipLine = hipMidY + hemOffset
+      const hemScreenY = pivotY + (a.hemY - a.shoulderY) * imageSize.height * scale
+      if (hemScreenY > hipLine) {
+        clipY = hipLine
+      }
     }
   } else {
-    if (hipsVis) {
-      bottomY = hipMidY! + hemOffset
-      estimated = false
+    // Legacy fallback (no image): size from shoulder width, pivot at image center.
+    let topY = pivotY - shoulderPad
+    let bottomY = topY
+    let garmentW = shoulderW * widthScale
+
+    if (category === 'bottom') {
+      if (!hipsVis) return null
+      garmentW = Math.hypot(sx(l24!.x) - sx(l23!.x), sy(l24!.y) - sy(l23!.y)) * widthScale
+      const ankVis = l27 && l28 && l27.visibility >= VISIBLE && l28.visibility >= VISIBLE
+      const kneeVis = l25 && l26 && l25.visibility >= VISIBLE && l26.visibility >= VISIBLE
+      if (ankVis) {
+        bottomY = (sy(l27.y) + sy(l28.y)) / 2
+      } else if (kneeVis) {
+        bottomY = (sy(l25.y) + sy(l26.y)) / 2
+      } else {
+        bottomY = (hipMidY ?? pivotY) + shoulderW * 1.6
+      }
     } else {
-      bottomY = shoulderMidY + 1.4 * shoulderW + hemOffset
-      estimated = true
+      if (hipsVis) {
+        bottomY = hipMidY! + hemOffset
+        estimated = false
+      } else {
+        bottomY = pivotY + 1.4 * shoulderW + hemOffset
+        estimated = true
+      }
+      if (
+        category === 'dress' &&
+        l25 &&
+        l26 &&
+        l25.visibility >= VISIBLE &&
+        l26.visibility >= VISIBLE
+      ) {
+        bottomY = (sy(l25.y) + sy(l26.y)) / 2 + hemOffset
+        garmentW = shoulderW * (widthScale * 1.15)
+        estimated = false
+      }
     }
-    if (
-      category === 'dress' &&
-      l25 &&
-      l26 &&
-      l25.visibility >= VISIBLE &&
-      l26.visibility >= VISIBLE
-    ) {
-      bottomY = (sy(l25.y) + sy(l26.y)) / 2 + hemOffset
-      garmentW = shoulderW * (widthScale * 1.15)
-      estimated = false
+
+    // Turn compensation
+    if (hipsVis) {
+      const hipRef = hipMidY!
+      const torsoH = Math.abs(hipRef - pivotY)
+      const ratio = shoulderW / Math.max(torsoH, 1)
+      const turn = Math.acos(clamp(ratio / 1.5, 0, 1))
+      const turnDeg = (turn * 180) / Math.PI
+      if (turnDeg > TURN_FADE_DEG) {
+        const p = (turnDeg - TURN_FADE_DEG) / 30
+        opacity *= Math.max(0, 1 - p)
+        garmentW *= Math.max(0.4, 1 - p * 0.6)
+      }
     }
+
+    if (requireHips && !hipsVis) {
+      opacity = 0
+    }
+
+    const heightFallback = Math.max(bottomY - topY, 0)
+    width = garmentW
+    height = heightFallback
+    shoulderOx = width / 2
+    shoulderOy = height / 2
+    x = pivotX - shoulderOx
+    y = pivotY - shoulderOy
   }
 
-  // Turn compensation: narrow & fade as the person turns away.
-  // Only meaningful with real hips; estimated hips are synthetic.
-  if (hipsVis) {
-    const hipRef = hipMidY!
-    const torsoH = Math.abs(hipRef - shoulderMidY)
-    const ratio = shoulderW / Math.max(torsoH, 1)
-    const turn = Math.acos(clamp(ratio / 1.5, 0, 1))
-    const turnDeg = (turn * 180) / Math.PI
-    if (turnDeg > TURN_FADE_DEG) {
-      const p = (turnDeg - TURN_FADE_DEG) / 30
-      opacity *= Math.max(0, 1 - p)
-      garmentW *= Math.max(0.4, 1 - p * 0.6)
-    }
-  }
-
-  if (requireHips && !hipsVis) {
+  if (requireHips && !hipsVis && !imageSize) {
     opacity = 0
   }
 
-  const height = Math.max(bottomY - topY, 0)
-  const x = shoulderMidX - garmentW / 2
-
-  return { x, y: topY, width: garmentW, height, rotation, opacity, estimated }
+  return {
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    opacity,
+    estimated,
+    pivotX,
+    pivotY,
+    shoulderOx,
+    shoulderOy,
+    clipY,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -170,6 +242,11 @@ export function createPlacementEngine(smoothing: SmoothingConfig) {
         rotation: get('r').update(base.rotation, timestamp),
         opacity: Math.min(1, baseOpacity * get('o').update(baseOpacity, timestamp)),
         estimated: base.estimated,
+        pivotX: base.pivotX,
+        pivotY: base.pivotY,
+        shoulderOx: base.shoulderOx,
+        shoulderOy: base.shoulderOy,
+        clipY: base.clipY,
       }
     },
     reset: () => {
