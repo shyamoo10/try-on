@@ -20,7 +20,6 @@ export class GarmentRenderer {
 
   setMirror(mirror: boolean): void {
     this.mirror = mirror
-    this.canvas.style.transform = mirror ? 'scaleX(-1)' : 'none'
   }
 
   setSize(width: number, height: number): void {
@@ -53,23 +52,32 @@ export class GarmentRenderer {
     if (!ctx || !placement || !image || placement.opacity <= 0) return
 
     const W = placement.width
-    const H = placement.height
+    const H = placement.height // max torso height available
     const cy = placement.y + H / 2
 
     let dx = placement.x
     let rot = placement.rotation
     if (this.mirror) {
-      // Mirror the canvas (matches the video); flip drawing coords so the
-      // garment lands on the mirrored shoulder line.
+      // Mirror the garment horizontally to match the mirrored video (no CSS
+      // transform on the canvas, so the image is never visually reversed).
       dx = this.width - placement.x - W
       rot = -placement.rotation
     }
 
+    // Fit by width, keep aspect ratio, clamp height to torso height.
+    const aspect = image.height / image.width
+    let dispW = W
+    let dispH = W * aspect
+    if (dispH > H) {
+      dispH = H
+      dispW = H / aspect
+    }
+
     ctx.save()
     ctx.globalAlpha = placement.opacity
-    ctx.translate(dx + W / 2, cy)
+    ctx.translate(dx + dispW / 2, cy)
     ctx.rotate(rot)
-    ctx.drawImage(image, -W / 2, -H / 2, W, H)
+    ctx.drawImage(image, -dispW / 2, -dispH / 2, dispW, dispH)
     ctx.restore()
   }
 

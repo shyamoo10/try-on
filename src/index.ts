@@ -86,6 +86,10 @@ export function init(
     el.playsInline = true
     el.muted = true
     el.style.display = 'block'
+    if (options.mirror !== false) {
+      // Selfie view: mirror the video so the user sees themselves mirrored.
+      el.style.transform = 'scaleX(-1)'
+    }
     container.appendChild(el)
     return el
   }

@@ -46,7 +46,16 @@ export function computePlacement(
   const shoulderMidX = (sx1 + sx2) / 2
   const shoulderMidY = (sy1 + sy2) / 2
   const shoulderW = Math.hypot(sx2 - sx1, sy2 - sy1)
-  const rotation = Math.atan2(sy2 - sy1, sx2 - sx1)
+  // Rotation from the shoulder with the smaller image x to the one with the
+  // larger image x, so an upright person yields rotation ~ 0. For a person
+  // facing the camera, landmark 11 (left shoulder) sits at a larger image x
+  // than 12; ordering by x avoids an ~180° (upside-down) rotation.
+  let rotation: number
+  if (sx1 <= sx2) {
+    rotation = Math.atan2(sy2 - sy1, sx2 - sx1)
+  } else {
+    rotation = Math.atan2(sy1 - sy2, sx1 - sx2)
+  }
 
   const shouldersOk = l11.visibility >= VISIBLE && l12.visibility >= VISIBLE
 
