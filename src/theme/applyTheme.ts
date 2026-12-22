@@ -189,6 +189,23 @@ const CSS = `
   padding: calc(var(--tf-space) * 0.5);
 }
 
+.tf-hint {
+  position: absolute;
+  top: var(--tf-space);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: calc(var(--tf-space) * 0.5) var(--tf-space);
+  border-radius: var(--tf-radius-control);
+  background: var(--tf-neutralDark);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 10;
+  display: none;
+}
+
 .tf-button {
   border-radius: var(--tf-radius-control);
   border: none;

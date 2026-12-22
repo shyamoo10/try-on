@@ -54,6 +54,12 @@ export function init(
   privacyNotice.textContent = 'Your camera stays on this device.'
   container.appendChild(privacyNotice)
 
+  // On-screen tracking hint (e.g. "Step back so your shoulders are in view")
+  const hint = document.createElement('div')
+  hint.className = 'tf-hint'
+  hint.style.display = 'none'
+  container.appendChild(hint)
+
   function on(event: TryOnEvent, cb: (payload?: unknown) => void): void {
     let set = listeners.get(event)
     if (!set) {
@@ -108,6 +114,7 @@ export function init(
   function renderGarment(): void {
     if (!renderer || !placementEngine) return
     const now = performance.now()
+    renderer.clear()
     const placement = placementEngine.update(currentPlacement, now)
     renderer.draw(placement, currentImage)
   }
@@ -192,7 +199,12 @@ export function init(
         emit('error', { code: 'TRACKING_ERROR', message: err.message })
       },
       onStatus: (msg) => {
-        emit('error', { code: 'STATUS', message: msg })
+        if (msg) {
+          hint.textContent = msg
+          hint.style.display = 'block'
+        } else {
+          hint.style.display = 'none'
+        }
       },
     })
 

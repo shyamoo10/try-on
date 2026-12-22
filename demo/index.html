@@ -192,9 +192,10 @@
             console.error('permissionDenied', p)
           })
           instance.on('error', (p) => {
-            const m = p && p.message ? p.message : String(p)
-            setStatus('Error: ' + m)
             console.error('error', p)
+            const code = p && p.code ? `[${String(p.code)}] ` : ''
+            const msg = p && p.message !== undefined ? String(p.message) : String(p)
+            setStatus('Error: ' + code + msg)
           })
           instance.on('fps', (p) => {
             if (p && p.fps) setStatus(`Tracking active · ${p.fps} fps`)
