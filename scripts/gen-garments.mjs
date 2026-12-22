@@ -1,6 +1,6 @@
 import { createWriteStream, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { deflateRawSync } from 'node:zlib'
+import { deflateSync } from 'node:zlib'
 
 // node:zlib doesn't export crc32; compute manually below.
 function crc32Buf(buf) {
@@ -50,7 +50,7 @@ function png(width, height, px) {
     rows.push(row)
   }
   const raw = Buffer.concat(rows)
-  const idat = deflateRawSync(raw)
+  const idat = deflateSync(raw)
 
   const ihdr = Buffer.alloc(13)
   wrU32(ihdr, 0, width)

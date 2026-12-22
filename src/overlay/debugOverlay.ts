@@ -33,9 +33,7 @@ export class DebugOverlay {
     this.canvas.style.inset = '0'
     this.canvas.style.width = '100%'
     this.canvas.style.height = '100%'
-    if (opts.mirror) {
-      this.canvas.style.transform = 'scaleX(-1)'
-    }
+    // No CSS transform on the canvas; mirroring is done in draw() via px().
     container.appendChild(this.canvas)
 
     this.width = opts.width
@@ -53,7 +51,6 @@ export class DebugOverlay {
 
   setMirror(mirror: boolean): void {
     this.mirror = mirror
-    this.canvas.style.transform = mirror ? 'scaleX(-1)' : 'none'
   }
 
   setSize(width: number, height: number): void {
