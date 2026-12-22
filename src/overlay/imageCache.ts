@@ -9,7 +9,7 @@ export class ImageCache {
           if (!r.ok) throw new Error(`Image load failed: ${url} (${r.status})`)
           return r.blob()
         })
-        .then((blob) => createImageBitmap(blob))
+        .then((blob) => createImageBitmap(blob, { resizeWidth: 1024, resizeQuality: 'high' }))
         .catch((err) => {
           this.cache.delete(url)
           throw err
